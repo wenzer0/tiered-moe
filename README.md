@@ -30,6 +30,23 @@ Default split:
 These are starting values, not a recommendation. The right cut depends on how
 peaked the activation histogram is for your checkpoint.
 
+### How skewed it actually is
+
+Measured on Qwen4-35B-A3B-MoE with a real imatrix dump, 40 layers x 256 experts:
+
+| metric | min | median | max |
+| --- | --- | --- | --- |
+| experts with nonzero activation (of 256) | 233 | 245 | 255 |
+| activation carried by top 25% | 52.8% | 67.2% | 81.2% |
+| activation carried by top 50% | 79.5% | 89.4% | 95.2% |
+| normalized entropy | 0.804 | 0.887 | 0.944 |
+
+Almost every expert fires, so tiering here is not about pruning dead weights — it
+is about deciding how much precision the long tail deserves. The bottom half of
+the experts absorbs 4.8% to 20.5% of the traffic, median 10.6%. That is the number
+that makes a 1-bit cold tier defensible, and also the number to re-measure before
+trusting the defaults on a different checkpoint.
+
 ## Status
 
 The core logic works end-to-end on a real imatrix dump: 40 layers are graded from
