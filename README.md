@@ -1,0 +1,69 @@
+# Tiered-MoE
+
+Automatic expert-tier quantization for MoE GGUF models.
+
+Most MoE quantizers treat every expert in a layer the same way. In practice the
+usage is heavily skewed: a handful of experts carry most of the traffic while the
+long tail barely fires. This project takes an imatrix dump, ranks experts by
+activation volume, splits them into hot / warm / cold tiers, and writes a tensor
+type table that `llama-quantize --tensor-type-file` reads directly.
+
+## How it works
+
+1. `tools/auto_grade.py` reads `expert_global_ranking.json` written by an
+   imatrix run.
+2. Each expert gets a relative activation weight. The busiest slice becomes hot,
+   the middle warm, the remainder cold.
+3. The script expands the tiers into per-layer, per-expert tensor rules and
+   writes `graded_rules.txt`.
+4. `llama-quantize` applies the table. Hot experts keep a K-quant, cold experts
+   drop to a 1-bit quant.
+
+Default split:
+
+| tier | share of experts | quant |
+| --- | --- | --- |
+| hot | top 25% | Q3_K |
+| warm | next 25% | IQ2_XXS |
+| cold | bottom 50% | IQ1_M |
+
+These are starting values, not a recommendation. The right cut depends on how
+peaked the activation histogram is for your checkpoint.
+
+## Status
+
+Work in progress. `tools/auto_grade.py` is a skeleton: argument handling, tier
+math and rule rendering are in place, but the per-layer expert mapping still has
+to be checked against a real model before the output is trustworthy.
+
+## Requirements
+
+- Python 3.10+
+- A llama.cpp build with `--tensor-type-file` support
+- An imatrix dump for the target model
+
+## Usage
+
+```bash
+python tools/auto_grade.py --ranking results/raw/expert_global_ranking.json -o tools/graded_rules.txt
+llama-quantize --imatrix model.imatrix.gguf \
+    --tensor-type-file tools/graded_rules.txt \
+    --allow-requantize model.gguf out.gguf
+```
+
+## Related work
+
+- `localai-org/apex-quant` grades by tensor role and layer, leaves llama.cpp
+  untouched.
+- `E-stick/Qwen3.6-35B-A3B-MoEGraded` does true per-expert grading, but ships as
+  a model card patch pinned to a single llama.cpp commit.
+- `Tylogi/MFQ` allocates per expert and per projection in its own format with
+  custom kernels.
+- `ik_llama.cpp` exposes tensor level quantization on the command line.
+
+The gap this repo tries to fill is the tooling layer: ranking in, rules out, no
+fork needed for the common case.
+
+## License
+
+MIT
