@@ -32,9 +32,10 @@ peaked the activation histogram is for your checkpoint.
 
 ## Status
 
-Work in progress. `tools/auto_grade.py` is a skeleton: argument handling, tier
-math and rule rendering are in place, but the per-layer expert mapping still has
-to be checked against a real model before the output is trustworthy.
+The core logic works end-to-end on a real imatrix dump: 40 layers are graded from
+per-layer activation counts and layer 40 inherits from the global ranking, giving
+full coverage of all blocks. What remains is validation against actual quantized
+models — volume, PPL, and token quality — before this can be called production-ready.
 
 ## Requirements
 
@@ -45,11 +46,20 @@ to be checked against a real model before the output is trustworthy.
 ## Usage
 
 ```bash
-python tools/auto_grade.py --ranking results/raw/expert_global_ranking.json -o tools/graded_rules.txt
+python tools/auto_grade.py --ranking results/raw/expert_global_ranking.json \
+    --counts-by-layer results/raw/expert_counts_by_layer.json -o tools/graded_rules.txt
 llama-quantize --imatrix model.imatrix.gguf \
     --tensor-type-file tools/graded_rules.txt \
     --allow-requantize model.gguf out.gguf
 ```
+
+Run without `--counts-by-layer` to use global ranking only. Use `--hot-frac` /
+`--cold-frac` to tune tier boundaries.
+
+A convenience wrapper (`tools/quant_graded.bat`) exists for Windows users who want
+a single-file entry point. A coverage checker (`tools/check_graded.py`) verifies
+that all expected layers and experts appear in the rules file before you start
+the expensive quantization step.
 
 ## Related work
 
