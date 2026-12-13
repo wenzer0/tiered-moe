@@ -8,7 +8,7 @@ import re
 import sys
 
 
-TENSOR_RE = re.compile(r"^blk\.(\d+)\.(?:ffn_gate|ffn_down|ffn_up)\.(\d+)=(.+)$")
+TENSOR_RE = re.compile(r"^blk\.(\d+)\.ffn_(?:gate|down|up)_exps\.(\d+)=(.+)$")
 
 
 def parse(path):
